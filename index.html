@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VoidStudios | Shadow Market Syndicate</title>
+    
+    <!-- FIREBASE & CHART.JS -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        :root {
+            --bg-dark: #0a0a0f;
+            --bg-panel: #11111a;
+            --bg-sub: #181826;
+            --primary: #00ffaa;
+            --primary-glow: rgba(0, 255, 170, 0.2);
+            --text-main: #f1f1f4;
+            --text-dim: #71718a;
+            --color-dirty: #ff3366;
+            --color-clean: #00ffaa;
+            --border: rgba(255, 255, 255, 0.05);
+        }
+
+        * { 
+            box-sizing: border-box; 
+            font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
+            margin: 0; padding: 0;
+        }
+
+        body { 
+            background-color: var(--bg-dark); 
+            color: var(--text-main); 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+            overflow: hidden; 
+        }
+
+        /* WATERMARK */
+        .watermark { 
+            position: fixed; bottom: 15px; left: 50%; transform: translateX(-50%); 
+            font-size: 0.75rem; color: var(--text-dim); opacity: 0.4; 
+            letter-spacing: 4px; text-transform: uppercase; pointer-events: none; z-index: 10; 
+        }
+
+        /* LOGIN SCREEN */
+        #login-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(10, 10, 15, 0.8), rgba(5, 5, 8, 0.95)), 
+                        url('https://images.unsplash.com/photo-1542282088-fe8426682b8f?q=80&w=1920') center/cover no-repeat fixed;
+            display: flex; justify-content: center; align-items: center; gap: 40px; z-index: 200;
+        }
+        .dealer-card {
+            width: 300px; height: 420px;
+            background: linear-gradient(to top, #0a0a0f, rgba(0, 255, 170, 0.05)), 
+                        url('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=600') center/cover no-repeat;
+            border: 1px solid var(--border); border-radius: 12px;
+            display: flex; flex-direction: column; justify-content: flex-end; padding: 25px;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.8);
+        }
+        .login-box {
+            background: var(--bg-panel); border: 1px solid var(--border); border-top: 3px solid var(--primary);
+            padding: 40px; width: 420px; border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.5); text-align: center;
+        }
+
+        /* INPUTS & BUTTONS */
+        input, select { 
+            width: 100%; padding: 12px 16px; margin-bottom: 14px; 
+            background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); 
+            border-radius: 6px; color: #fff; outline: none; font-size: 0.95rem;
+        }
+        input:focus { border-color: var(--primary); box-shadow: 0 0 10px var(--primary-glow); }
+        button { 
+            background: var(--primary); border: none; color: #000; padding: 12px 20px; 
+            border-radius: 6px; cursor: pointer; text-transform: uppercase; font-weight: 700; 
+            width: 100%; letter-spacing: 0.5px; transition: 0.2s;
+        }
+        button:hover { filter: brightness(1.1); box-shadow: 0 0 15px var(--primary-glow); }
+
+        /* INTERFACE LAYOUT */
+        #game-ui { display: none; width: 100%; height: 100vh; padding: 15px; grid-template-columns: 300px 1fr 340px; gap: 15px; }
+        .panel { 
+            background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px; 
+            padding: 20px; display: flex; flex-direction: column; height: calc(100vh - 30px); 
+        }
+
+        /* STATS & WIDGETS */
+        .stat-group { margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+        .stat-lbl { font-size: 0.75rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+        .stat-val { font-size: 1.2rem; font-weight: 600; }
+        
+        .progress-container { width: 100%; height: 6px; background: rgba(0,0,0,0.4); border-radius: 3px; margin-top: 6px; overflow: hidden; }
+        .progress-fill { height: 100%; background: var(--primary); width: 0%; }
+
+        /* NAVIGATION */
+        .menu-nav { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+        .menu-btn { 
+            background: var(--bg-sub); color: var(--text-main); border: 1px solid var(--border); 
+            text-align: left; padding: 12px; font-size: 0.9rem; border-radius: 6px; width: 100%;
+        }
+        .menu-btn.active { background: var(--primary); color: #000; font-weight: 700; }
+
+        /* VIEWS */
+        .view-frame { display: none; height: 100%; overflow-y: auto; }
+        .view-frame.active { display: block; }
+        h2 { font-size: 1.4rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 15px; color: #fff; border-left: 3px solid var(--primary); padding-left: 10px; }
+
+        /* TABLES */
+        table { width: 100%; border-collapse: collapse; }
+        th { color: var(--text-dim); padding-bottom: 10px; border-bottom: 1px solid var(--border); text-align: left; font-size: 0.75rem; text-transform: uppercase; }
+        td { padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.02); font-size: 0.9rem; }
+
+        /* UTILITIES */
+        .trade-group { display: flex; gap: 6px; align-items: center; }
+        .trade-group input { width: 60px; margin: 0; padding: 6px; text-align: center; }
+        .btn-action { padding: 6px 12px; font-size: 0.8rem; width: auto; }
+        .btn-secondary { background: #f59e0b; color: #000; }
+        .btn-sec-outline { background: transparent; border: 1px solid #f59e0b; color: #f59e0b; }
+
+        .card-layout { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+        .ui-card { background: var(--bg-sub); border: 1px solid var(--border); padding: 16px; border-radius: 8px; display: flex; flex-direction: column; justify-content: space-between; }
+
+        #log-terminal { height: 100px; background: rgba(0,0,0,0.4); border-radius: 6px; padding: 10px; font-size: 0.75rem; color: var(--text-dim); overflow-y: auto; margin-top: auto; border: 1px solid var(--border); }
+        #chat-stream { flex-grow: 1; background: rgba(0,0,0,0.2); border-radius: 8px; padding: 12px; font-size: 0.85rem; overflow-y: auto; margin-bottom: 10px; border: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+    </style>
+</head>
+<body class="theme-dark">
+
+    <div class="watermark">Void Syndicate Engine</div>
+
+    <!-- GATEWAY LOGIN SCREEN -->
+    <div id="login-screen">
+        <div class="dealer-card">
+            <h3 style="color: #fff;">Safehouse Broker</h3>
+            <p style="color: var(--primary); font-size: 0.8rem; text-transform: uppercase;">P2P Network Node</p>
+        </div>
+        <div class="login-box">
+            <h1 style="font-size: 2rem; color: #fff; letter-spacing: 2px;">VOIDSHADOW</h1>
+            <p style="font-size: 0.75rem; color: var(--text-dim); letter-spacing: 3px; text-transform: uppercase; margin-bottom: 25px;">Syndicate Grid Live</p>
+            <input type="text" id="user-node" placeholder="Operative Call-Sign" maxlength="12">
+            <input type="password" id="pass-node" placeholder="Decryption Cipher">
+            <button onclick="authenticateNode()">Establish Terminal Link</button>
+        </div>
+    </div>
+
+    <!-- MAIN INTERFACE MAIN GRID -->
+    <div id="game-ui">
+        
+        <!-- LEFT CONTROL PANEL -->
+        <div class="panel">
+            <div class="stat-group">
+                <div class="stat-lbl">Operative ID</div>
+                <div class="stat-val" id="ui-node-name" style="color: var(--primary);">UNKNOWN</div>
+                <div class="stat-lbl" style="margin-top: 6px;">Clearance: Level <span id="ui-node-lvl">1</span></div>
+                <div class="progress-container"><div class="progress-fill" id="ui-node-xp"></div></div>
+            </div>
+
+            <div class="stat-group" style="background: rgba(0, 255, 170, 0.02); padding: 10px; border-radius: 6px;">
+                <div class="stat-lbl" style="color: var(--color-clean);">Clean Capital</div>
+                <div class="stat-val" style="color: var(--color-clean); font-size: 1.4rem;">$ <span id="val-clean">0</span></div>
+            </div>
+
+            <div class="stat-group" style="background: rgba(255, 51, 102, 0.02); padding: 10px; border-radius: 6px;">
+                <div class="stat-lbl" style="color: var(--color-dirty);">Dirty Capital (Unlaundered)</div>
+                <div class="stat-val" style="color: var(--color-dirty); font-size: 1.4rem;">$ <span id="val-dirty">0</span></div>
+            </div>
+
+            <!-- MONEY LAUNDERING UTILITY WIDGET -->
+            <div class="stat-group" id="laundry-widget" style="border: 1px dashed var(--border); padding: 12px; border-radius: 6px;">
+                <div class="stat-lbl" style="color: #f59e0b;">Laundering Utility</div>
+                <button class="btn-action" onclick="startLaunderingCycle()" style="width: 100%; font-size: 0.75rem; background:#f59e0b; color:#000; margin-top: 4px;">Clean Dirty Cash (45% Cut)</button>
+                <div id="laundry-status" style="font-size: 0.75rem; color: var(--text-dim); text-align: center; margin-top: 6px;">Status: Idle</div>
+            </div>
+
+            <div class="stat-group">
+                <div class="stat-lbl">Cargo Capacity Matrix</div>
+                <div style="font-size: 0.85rem;"><span id="ui-inv-used">0</span> / <span id="ui-inv-max">0</span> Units utilized</div>
+                <div class="stat-lbl" style="margin-top: 4px;">Sector: <span id="ui-geo-sector" style="color:var(--primary);">Downtown</span></div>
+            </div>
+
+            <div class="menu-nav">
+                <button class="menu-btn active" onclick="navigateView('exchange')">📊 Asset Exchange</button>
+                <button class="menu-btn" onclick="navigateView('syndicates')">👥 Global Syndicates</button>
+                <button class="menu-btn" onclick="navigateView('logistics')">🚐 Fleet & Cargo</button>
+                <button class="menu-btn" onclick="navigateView('operations')">📜 Operation Contracts</button>
+            </div>
+
+            <div id="log-terminal"></div>
+        </div>
+
+        <!-- MAIN CENTRAL CONTENT DISPLAY VIEWPORT -->
+        <div class="panel" style="overflow: hidden;">
+            
+            <!-- EXCHANGES VIEWPORT -->
+            <div id="v-exchange" class="view-frame active">
+                <h2>Commodity Index</h2>
+                <div style="margin-bottom: 12px; background: rgba(0,0,0,0.2); padding: 8px 12px; border-radius: 6px; display: inline-block;">
+                    <label class="stat-lbl">Relocate Terminal:</label>
+                    <select id="sector-travel" onchange="performSectorTravel()" style="width: auto; display: inline-block; margin: 0 0 0 10px; padding: 4px 8px;"></select>
+                </div>
+                <table>
+                    <thead>
+                        <tr><th>Asset Class</th><th>Market Value</th><th>Trend</th><th>Held</th><th>Trade Directives</th></tr>
+                    </thead>
+                    <tbody id="market-node-table"></tbody>
+                </table>
+            </div>
+
+            <!-- SYNDICATES VIEWPORT -->
+            <div id="v-syndicates" class="view-frame">
+                <h2>Global Syndicates</h2>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px;">
+                    <div style="background:var(--bg-sub); padding:15px; border-radius:8px; border:1px solid var(--border);">
+                        <h3>Form New Syndicate</h3>
+                        <input type="text" id="new-syn-name" placeholder="Syndicate Tag (Max 10 chars)" maxlength="10" style="margin-top:10px;">
+                        <button onclick="createSyndicate()">Register Syndicate ($10,000)</button>
+                    </div>
+                    <div id="my-syndicate-card" style="background:var(--bg-sub); padding:15px; border-radius:8px; border:1px solid var(--border);">
+                        <h3>Your Syndicate</h3>
+                        <p style="color:var(--text-dim); margin-top:10px;" id="syn-status-text">Not a member of any syndicate.</p>
+                        <div id="syn-controls" style="display:none; margin-top:10px;">
+                            <input type="number" id="syn-deposit-amount" placeholder="Amount to Vault">
+                            <button onclick="depositToSyndicate()" class="btn-action">Deposit Clean Funds</button>
+                        </div>
+                    </div>
+                </div>
+                <h3>Active Syndicates Index</h3>
+                <table style="margin-top:10px;">
+                    <thead>
+                        <tr><th>Syndicate Tag</th><th>Vault Capital</th><th>Members count</th><th>Action</th></tr>
+                    </thead>
+                    <tbody id="syndicates-table-body"></tbody>
+                </table>
+            </div>
+
+            <!-- LOGISTICS VIEWPORT -->
+            <div id="v-logistics" class="view-frame">
+                <h2>Logistics Grid</h2>
+                <div class="ui-card" style="flex-direction: row; align-items: center; margin-bottom: 20px;">
+                    <div>
+                        <h3>Safehouse Storage Matrix</h3>
+                        <p style="color:var(--text-dim); font-size:0.85rem; margin-top:4px;">Each node expanding grid grants +50 inventory slots.</p>
+                    </div>
+                    <button id="btn-expand-storage" class="btn-action" onclick="executeStorageExpansion()">Expand Base</button>
+                </div>
+                <h3>Available Transport Fleet</h3>
+                <div class="card-layout" id="fleet-card-grid"></div>
+            </div>
+
+            <!-- OPERATIONS VIEWPORT -->
+            <div id="v-operations" class="view-frame">
+                <h2>Operation Contracts</h2>
+                <p style="color:var(--text-dim); font-size:0.85rem; margin-bottom:15px;">Fulfill delivery requests using items from your cargo to collect massive clean currency payouts directly.</p>
+                <div class="card-layout" id="operations-card-grid"></div>
+            </div>
+
+        </div>
+
+        <!-- RIGHT DATA PANEL -->
+        <div class="panel">
+            <div class="stat-lbl" style="margin-bottom: 6px;">Global Network Rankings</div>
+            <div style="background: rgba(0,0,0,0.2); border-radius: 8px; padding: 4px; max-height: 200px; overflow-y: auto; border: 1px solid var(--border);">
+                <table style="font-size: 0.8rem; margin: 0;">
+                    <tbody id="global-leaderboard"></tbody>
+                </table>
+            </div>
+            
+            <div class="stat-lbl" style="margin-top: 15px; margin-bottom: 6px;">Encrypted Data Stream</div>
+            <div id="chat-stream"></div>
+            <div style="display: flex; gap: 6px;">
+                <input type="text" id="chat-payload" placeholder="Transmit secure packet..." onkeydown="if(event.key==='Enter') pushChatPayload()" style="margin: 0;">
+                <button onclick="pushChatPayload()" style="width: auto; padding: 0 14px;">SEND</button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- COMMODITY GRAPH MODAL (WITH SELECTIVE QUANTITY OPTIONS) -->
+    <div id="analytics-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(5,5,8,0.85); backdrop-filter:blur(6px); z-index:300; justify-content:center; align-items:center;">
+        <div style="background:var(--bg-panel); border:1px solid var(--border); border-top:3px solid var(--primary); border-radius:12px; padding:25px; width:560px; max-width:95%;">
+            <div style="display:flex; justify-content:between; align-items:center; margin-bottom:15px; justify-content: space-between;">
+                <h2 id="analytics-title" style="margin:0; border:none; padding:0;">Metrics Engine</h2>
+                <div style="display:flex; gap:6px; align-items:center;">
+                    <button class="btn-action" id="tf-node-1h" onclick="toggleModalTimeframe('1h')" style="padding: 4px 10px; font-size:0.75rem;">1H Micro</button>
+                    <button class="btn-action btn-sec-outline" id="tf-node-24h" onclick="toggleModalTimeframe('24h')" style="padding: 4px 10px; font-size:0.75rem;">24H Macro</button>
+                    <button onclick="dismissAnalytics()" style="background:#ef4444; color:#fff; width:24px; height:24px; font-size:0.75rem; padding:0; border-radius:4px; line-height:24px;">X</button>
+                </div>
+            </div>
+            <div style="background:rgba(0,0,0,0.3); padding:10px; border-radius:8px; height:220px; margin-bottom:20px; border:1px solid var(--border);">
+                <canvas id="analyticsChart"></canvas>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; background:var(--bg-sub); padding:15px; border-radius:8px; border:1px solid var(--border);">
+                <div>
+                    <span class="stat-lbl">Index Pricing</span>
+                    <div id="analytics-price-display" style="font-size:1.4rem; color:var(--primary); font-weight:700;">$ 0</div>
+                </div>
+                <div class="trade-group">
+                    <input type="number" id="analytics-trade-qty" value="1" min="1">
+                    <button class="btn-action" id="analytics-buy-trigger">Buy</button>
+                    <button class="btn-action btn-secondary" id="analytics-sell-trigger">Sell</button>
+                    <button class="btn-action btn-sec-outline" id="analytics-sellall-trigger" style="font-size:0.7rem; padding:6px 8px;">All</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // CONFIGURATION BLOCK
+        const firebaseConfig = {
+            apiKey: "AIzaSyA6O2LtLQ1cXhBpgNiod5AgrMHkqW5wVNs",
+            authDomain: "shadowmarket-90470.firebaseapp.com",
+            projectId: "shadowmarket-90470",
+            storageBucket: "shadowmarket-90470.firebasestorage.app",
+            messagingSenderId: "503503511109",
+            appId: "1:503503511109:web:45162e4c963769ca6ccd2c"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // RUNTIME COMPONENT CACHE
+        let player = {
+            username: "", password: "", money: 5000, dirtyMoney: 0, xp: 0, level: 1,
+            inventory: { food: 0, clothes: 0, tools: 0, chemicals: 0, meds: 0, electronics: 0, crypto: 0, luxury: 0, weapons: 0 },
+            warehouseLv: 1, currentVehicle: "bike", syndicate: ""
+        };
+
+        const commodities = {
+            food: { name: "Syntized Rations", base: 15 },
+            clothes: { name: "Fiber Optic Wear", base: 40 },
+            tools: { name: "Hardware Kits", base: 80 },
+            chemicals: { name: "Precursor Fluids", base: 150 },
+            meds: { name: "Combat Stims", base: 380 },
+            electronics: { name: "Mainframe Decks", base: 900 },
+            crypto: { name: "Cold Ledger Drives", base: 2000 },
+            luxury: { name: "Pure Carbon Gems", base: 4200 },
+            weapons: { name: "Plasma Circuit Rails", base: 6800 }
+        };
+
+        const sectors = {
+            downtown: { name: "Core Downtown", multipliers: { food:1.0, clothes:1.0, tools:1.0, chemicals:1.0, meds:1.0, electronics:1.2, crypto:1.3, luxury:1.5, weapons:0.9 } },
+            docks: { name: "Sector 7 Docks", multipliers: { food:0.8, clothes:0.9, tools:1.2, chemicals:1.5, meds:0.9, electronics:1.0, crypto:0.8, luxury:0.9, weapons:1.4 } },
+            neonCity: { name: "Neon Slums", multipliers: { food:1.4, clothes:1.3, tools:1.1, chemicals:1.0, meds:1.8, electronics:1.4, crypto:1.6, luxury:1.8, weapons:2.2 } }
+        };
+
+        const vehicles = {
+            bike: { name: "Cyber Cycle", price: 0, capacity: 12 },
+            scooter: { name: "E-Scooter Heavy", price: 5000, capacity: 40 },
+            van: { name: "Armored Delivery Pod", price: 30000, capacity: 180 },
+            truck: { name: "Hauler Drone Rig", price: 180000, capacity: 1200 }
+        };
+
+        let currentPrices = {}; let currentTrends = {};
+        let priceHistory = {}; let activeSector = "downtown";
+        let operationalContracts = []; let chartInstance = null;
+        let selectedProductKey = null; let modalTimeframe = "1h";
+        let launderingInterval = null;
+
+        function initHistoryMatrix() {
+            for(let key in commodities) {
+                priceHistory[key] = [];
+                let calculatedPrice = Math.floor(commodities[key].base * sectors[activeSector].multipliers[key]);
+                for(let i = 0; i < 24; i++) {
+                    calculatedPrice = Math.floor(calculatedPrice * (1 + (Math.random() - 0.5) * 0.1));
+                    priceHistory[key].push(calculatedPrice < 1 ? 1 : calculatedPrice);
+                }
+            }
+        }
+
+        async function authenticateNode() {
+            let user = document.getElementById('user-node').value.trim();
+            let pass = document.getElementById('pass-node').value.trim();
+            if(user.length < 3 || pass.length < 3) return alert("Security standard breach: Credentials too short.");
+
+            const docRef = db.collection("players").doc(user);
+            try {
+                const snapshot = await docRef.get();
+                if(snapshot.exists) {
+                    if(snapshot.data().password !== pass) return alert("Decryption Error: Authentication Key Invalid.");
+                    player = snapshot.data();
+                    if(!player.inventory) player.inventory = {};
+                    if(player.dirtyMoney === undefined) player.dirtyMoney = 0;
+                    if(player.syndicate === undefined) player.syndicate = "";
+                    for(let k in commodities) { if(player.inventory[k] === undefined) player.inventory[k] = 0; }
+                } else {
+                    player.username = user; player.password = pass;
+                    await docRef.set(player);
+                }
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('game-ui').style.display = 'grid';
+                initHistoryMatrix();
+                bootEngineTerminal();
+            } catch(e) { alert("Link failure: " + e.message); }
+        }
+
+        function persistPlayerProfile() { if(db && player.username) db.collection("players").doc(player.username).set(player); }
+
+        function bootEngineTerminal() {
+            // Setup Selectors
+            let selector = document.getElementById('sector-travel'); selector.innerHTML = "";
+            for(let key in sectors) { selector.innerHTML += `<option value="${key}">${sectors[key].name}</option>`; }
+            selector.value = activeSector;
+
+            generateContractsPool();
+            tickMarketPrices();
+
+            // Firebase Sync Blocks
+            db.collection("players").orderBy("money", "desc").limit(15).onSnapshot(snap => {
+                let html = ""; let rank = 1;
+                snap.forEach(doc => {
+                    let d = doc.data();
+                    let isCurrent = d.username === player.username;
+                    html += `<tr style="${isCurrent ? 'color:var(--primary); font-weight:700;' : ''}"><td>#${rank++}</td><td>${d.username}</td><td style="text-align:right; color:var(--color-clean)">$${(d.money || 0).toLocaleString()}</td></tr>`;
+                });
+                document.getElementById('global-leaderboard').innerHTML = html;
+            });
+
+            db.collection("chat").orderBy("timestamp", "asc").limitToLast(30).onSnapshot(snap => {
+                let box = document.getElementById('chat-stream'); box.innerHTML = "";
+                snap.forEach(doc => {
+                    let c = doc.data();
+                    box.innerHTML += `<div><strong style="color:${c.sender === player.username ? 'var(--primary)': '#fff'}">${c.sender}:</strong> <span style="color:#c9c9d6">${c.text}</span></div>`;
+                });
+                box.scrollTop = box.scrollHeight;
+            });
+
+            // Sync Syndicates Index View
+            db.collection("syndicates").onSnapshot(snap => {
+                renderSyndicatesList(snap);
+            });
+
+            // Loop Engines
+            setInterval(() => {
+                tickMarketPrices();
+                refreshUIComponents();
+                if(selectedProductKey) updateModalVisuals();
+            }, 4000);
+        }
+
+        async function pushChatPayload() {
+            let el = document.getElementById('chat-payload'); let val = el.value.trim(); if(!val) return;
+            await db.collection("chat").add({ sender: player.username, text: val, timestamp: firebase.firestore.FieldValue.serverTimestamp() });
+            el.value = "";
+        }
+
+        function tickMarketPrices() {
+            for(let key in commodities) {
+                let base = commodities[key].base;
+                let activePrice = currentPrices[key] || (base * sectors[activeSector].multipliers[key]);
+                let fluctuation = (Math.random() - 0.5) * 0.05;
+
+                if (Math.random() < 0.05) {
+                    fluctuation = Math.random() < 0.5 ? -0.35 : 0.60;
+                    appendTerminalLog(`⚠️ Market Event detected for item: ${commodities[key].name}`);
+                }
+
+                let finalPrice = Math.floor(activePrice * (1 + fluctuation));
+                let minimumPrice = Math.floor(base * 0.2);
+                if (finalPrice < minimumPrice) finalPrice = minimumPrice;
+
+                let oldPrice = currentPrices[key] || finalPrice;
+                currentPrices[key] = finalPrice;
+                currentTrends[key] = finalPrice >= oldPrice ? "🔺" : "🔻";
+
+                if(!priceHistory[key]) priceHistory[key] = [];
+                priceHistory[key].push(finalPrice);
+                if(priceHistory[key].length > 24) priceHistory[key].shift();
+            }
+        }
+
+        function performSectorTravel() {
+            let target = document.getElementById('sector-travel').value;
+            if(target === activeSector) return;
+            if(player.money < 150) {
+                alert("Link Denied: $150 required for relocation warp.");
+                document.getElementById('sector-travel').value = activeSector;
+                return;
+            }
+            player.money -= 150;
+            activeSector = target;
+            appendTerminalLog(`Warped terminal connection to: ${sectors[target].name}`);
+            tickMarketPrices(); persistPlayerProfile(); refreshUIComponents();
+        }
+
+        function getInventoryVolume() { return Object.values(player.inventory).reduce((x, y) => x + y, 0); }
+        function getMaxVolumeCapacity() { return (player.warehouseLv * 50) + vehicles[player.currentVehicle].capacity; }
+
+        function executePurchase(key, customQtyId = null) {
+            let id = customQtyId || `qty-node-${key}`;
+            let amount = parseInt(document.getElementById(id).value);
+            if(isNaN(amount) || amount <= 0) return;
+
+            let grossCost = currentPrices[key] * amount;
+            if(player.money < grossCost) return appendTerminalLog("Operation Cancelled: Insufficient clean credit balance.");
+            if(getInventoryVolume() + amount > getMaxVolumeCapacity()) return appendTerminalLog("Operation Cancelled: Cargo storage buffer overflow.");
+
+            player.money -= grossCost;
+            player.inventory[key] += amount;
+            player.xp += amount * 2;
+
+            appendTerminalLog(`Bought ${amount}x ${commodities[key].name}`);
+            evaluateLevelScale(); persistPlayerProfile(); refreshUIComponents();
+            if(selectedProductKey) updateModalVisuals();
+        }
+
+        // NEW UPGRADED SELECTIVE LIQUIDATION SYSTEM
+        function executeLiquidation(key, amountToSell = null, allIn = false) {
+            let held = player.inventory[key];
+            if(held <= 0) return;
+
+            let actualAmount = allIn ? held : amountToSell;
+            if(actualAmount > held) actualAmount = held;
+            if(actualAmount <= 0 || isNaN(actualAmount)) return;
+
+            let dirtyRevenue = currentPrices[key] * actualAmount;
+            
+            player.inventory[key] -= actualAmount;
+            player.dirtyMoney += dirtyRevenue; // Payout converted to Dirty Asset Layer
+            player.xp += actualAmount * 3;
+
+            appendTerminalLog(`Liquidated ${actualAmount}x ${commodities[key].name}. Asset logged as Dirty Cash.`);
+            evaluateLevelScale(); persistPlayerProfile(); refreshUIComponents();
+            if(selectedProductKey) updateModalVisuals();
+        }
+
+        // MONEY LAUNDERING LOOP PROCESSING
+        function startLaunderingCycle() {
+            if(player.dirtyMoney <= 0) return alert("No illicit assets found to queue into process cycles.");
+            if(launderingInterval) return appendTerminalLog("Laundering matrix already processing data chunks.");
+
+            document.getElementById("laundry-status").innerText = "Processing Cycles...";
+            
+            launderingInterval = setInterval(() => {
+                if(player.dirtyMoney <= 0) {
+                    clearInterval(launderingInterval);
+                    launderingInterval = null;
+                    document.getElementById("laundry-status").innerText = "Status: Idle";
+                    return;
+                }
+                
+                let chunk = Math.min(player.dirtyMoney, Math.ceil(player.dirtyMoney * 0.1));
+                if(chunk < 5) chunk = player.dirtyMoney;
+
+                let cleanedChunk = Math.floor(chunk * 0.55); // 45% Laundering Cut
+                player.dirtyMoney -= chunk;
+                player.money += cleanedChunk;
+
+                persistPlayerProfile();
+                refreshUIComponents();
+            }, 2000);
+        }
+
+        // MULTIPLAYER SYNDICATE ENGINE BLOCKS
+        async function createSyndicate() {
+            let name = document.getElementById("new-syn-name").value.trim().toUpperCase();
+            if(name.length < 3) return alert("Syndicate tag must be at least 3 characters long.");
+            if(player.money < 10000) return alert("Registration fee requires $10,000 clean tokens.");
+
+            let ref = db.collection("syndicates").doc(name);
+            let snap = await ref.get();
+            if(snap.exists) return alert("Tag already claimed on central registry network.");
+
+            player.money -= 10000;
+            player.syndicate = name;
+            
+            await ref.set({ tag: name, bank: 0, count: 1 });
+            persistPlayerProfile(); alert(`Syndicate ${name} registered successfully!`);
+        }
+
+        async function joinSyndicate(tag) {
+            if(player.syndicate) return alert("Disconnect from your current syndicate link before connecting elsewhere.");
+            let ref = db.collection("syndicates").doc(tag);
+            
+            await db.runTransaction(async (transaction) => {
+                let sfDoc = await transaction.get(ref);
+                if (!sfDoc.exists) return;
+                let newCount = (sfDoc.data().count || 0) + 1;
+                transaction.update(ref, { count: newCount });
+            });
+
+            player.syndicate = tag;
+            persistPlayerProfile();
+            appendTerminalLog(`Synchronized syndicate link profile to: ${tag}`);
+        }
+
+        async function depositToSyndicate() {
+            let amt = parseInt(document.getElementById("syn-deposit-amount").value);
+            if(isNaN(amt) || amt <= 0 || player.money < amt) return alert("Invalid allocation calculation.");
+            if(!player.syndicate) return;
+
+            player.money -= amt;
+            let ref = db.collection("syndicates").doc(player.syndicate);
+            
+            await db.runTransaction(async (transaction) => {
+                let sfDoc = await transaction.get(ref);
+                let newBank = (sfDoc.data().bank || 0) + amt;
+                transaction.update(ref, { bank: newBank });
+            });
+
+            document.getElementById("syn-deposit-amount").value = "";
+            persistPlayerProfile(); appendTerminalLog(`Transferred $${amt} into ${player.syndicate} Vault.`);
+        }
+
+        function renderSyndicatesList(snap) {
+            let html = "";
+            let joinedAny = false;
+            snap.forEach(doc => {
+                let s = doc.data();
+                let isMine = player.syndicate === s.tag;
+                if(isMine) joinedAny = true;
+                
+                html += `<tr><td><strong>[${s.tag}]</strong></td><td>$ ${(s.bank || 0).toLocaleString()}</td><td>${s.count || 1} Ops</td><td><button class="btn-action" ${isMine ? 'disabled' : `onclick="joinSyndicate('${s.tag}')"`}>${isMine ? 'CONNECTED' : 'CONNECT'}</button></td></tr>`;
+            });
+            document.getElementById("syndicates-table-body").innerHTML = html;
+
+            if(joinedAny) {
+                document.getElementById("syn-status-text").innerText = `Connected link: [${player.syndicate}]`;
+                document.getElementById("syn-controls").style.display = "block";
+            } else {
+                player.syndicate = "";
+                document.getElementById("syn-status-text").innerText = "Stand-alone rogue client connection node.";
+                document.getElementById("syn-controls").style.display = "none";
+            }
+        }
+
+        // OTHER SYSTEMS UTILS
+        function executeStorageExpansion() {
+            let price = player.warehouseLv * 20000;
+            if(player.money < price) return alert("Expansion halted: clean reserves level low.");
+            player.money -= price; player.warehouseLv++; appendTerminalLog(`Expanded matrix footprint to Lv.${player.warehouseLv}`); persistPlayerProfile(); refreshUIComponents();
+        }
+
+        function processVehicleAquisition(key) {
+            let cost = vehicles[key].price; if(player.money < cost) return alert("Transaction denied: lack of legitimate tokens.");
+            player.money -= cost; player.currentVehicle = key; appendTerminalLog(`Registered vehicle payload asset: ${vehicles[key].name}`); persistPlayerProfile(); refreshUIComponents();
+        }
+
+        function generateContractsPool() {
+            operationalContracts = [];
+            let keys = Object.keys(commodities);
+            for(let i=1; i<=3; i++) {
+                let rK = keys[Math.floor(Math.random() * keys.length)];
+                let volume = Math.floor(Math.random() * 8) + 2;
+                let reward = Math.floor(commodities[rK].base * volume * 1.35) + 150;
+                operationalContracts.push({ id: i, item: rK, amt: volume, cash: reward });
+            }
+        }
+
+        function fulfillContractJob(id) {
+            let idx = operationalContracts.findIndex(x => x.id === id); if(idx === -1) return;
+            let target = operationalContracts[idx];
+
+            if(player.inventory[target.item] < target.amt) return alert("Verification error: Items absent from inventory decks.");
+            
+            player.inventory[target.item] -= target.amt;
+            player.money += target.cash; // Contracts drop direct clean cash payouts
+            player.xp += 100;
+
+            appendTerminalLog(`Fulfilled Contract Drop #${id}. Acquired clean dividend tokens.`);
+            operationalContracts[idx] = { id: id, item: Object.keys(commodities)[Math.floor(Math.random() * 4)], amt: Math.floor(Math.random()*6)+2, cash: Math.floor(Math.random()*2000)+600 };
+            evaluateLevelScale(); persistPlayerProfile(); refreshUIComponents();
+        }
+
+        function evaluateLevelScale() {
+            let threshold = player.level * 400;
+            if(player.xp >= threshold) { player.xp -= threshold; player.level++; appendTerminalLog(`🚀 CLEARANCE SCALE ADVANCED: You are now Level ${player.level}`); }
+        }
+
+        function navigateView(targetId) {
+            document.querySelectorAll('.view-frame').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.menu-btn').forEach(el => el.classList.remove('active'));
+            document.getElementById(`v-${targetId}`).classList.add('active');
+            event.currentTarget.classList.add('active');
+        }
+
+        function appendTerminalLog(str) {
+            let t = document.getElementById('log-terminal');
+            let item = document.createElement('div'); item.innerText = `[${new Date().toLocaleTimeString()}] ${str}`;
+            t.appendChild(item); t.scrollTop = t.scrollHeight;
+        }
+
+        function launchAnalyticsModal(key) {
+            selectedProductKey = key;
+            modalTimeframe = "1h";
+            document.getElementById('analytics-modal').style.display = 'flex';
+            document.getElementById('analytics-title').innerText = commodities[key].name;
+            
+            let originalInput = document.getElementById(`qty-node-${key}`);
+            document.getElementById('analytics-trade-qty').value = originalInput ? originalInput.value : 1;
+
+            document.getElementById('analytics-buy-trigger').onclick = () => executePurchase(key, 'analytics-trade-qty');
+            document.getElementById('analytics-sell-trigger').onclick = () => {
+                let count = parseInt(document.getElementById('analytics-trade-qty').value);
+                executeLiquidation(key, count, false);
+            };
+            document.getElementById('analytics-sellall-trigger').onclick = () => executeLiquidation(key, null, true);
+
+            updateModalVisuals();
+        }
+
+        function dismissAnalytics() { document.getElementById('analytics-modal').style.display = 'none'; selectedProductKey = null; }
+        function toggleModalTimeframe(tf) {
+            modalTimeframe = tf;
+            document.getElementById('tf-node-1h').className = tf === '1h' ? 'btn-action' : 'btn-action btn-sec-outline';
+            document.getElementById('tf-node-24h').className = tf === '24h' ? 'btn-action' : 'btn-action btn-sec-outline';
+            updateModalVisuals();
+        }
+
+        function updateModalVisuals() {
+            if(!selectedProductKey) return;
+            let k = selectedProductKey;
+            document.getElementById('analytics-price-display').innerText = `$ ${currentPrices[k].toLocaleString()}`;
+
+            let dataset = priceHistory[k] || [];
+            let focusedSubset = modalTimeframe === '1h' ? dataset.slice(-7) : dataset;
+            let axisLabels = focusedSubset.map((_, index) => modalTimeframe === '1h' ? `${(focusedSubset.length - 1 - index) * 4}s ago` : `Pt ${index+1}`);
+
+            let canvasCtx = document.getElementById('analyticsChart').getContext('2d');
+            if(chartInstance) {
+                chartInstance.data.labels = axisLabels;
+                chartInstance.data.datasets[0].data = focusedSubset;
+                chartInstance.update();
+            } else {
+                chartInstance = new Chart(canvasCtx, {
+                    type: 'line',
+                    data: {
+                        labels: axisLabels,
+                        datasets: [{ data: focusedSubset, borderColor: '#00ffaa', backgroundColor: 'rgba(0, 255, 170, 0.02)', borderWidth: 2, fill: true, tension: 0.2 }]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { grid: { color: 'rgba(255,255,255,0.02)' } } } }
+                });
+            }
+        }
+
+        function refreshUIComponents() {
+            document.getElementById('ui-node-name').innerText = player.username;
+            document.getElementById('ui-node-lvl').innerText = player.level;
+            document.getElementById('val-clean').innerText = player.money.toLocaleString();
+            document.getElementById('val-dirty').innerText = player.dirtyMoney.toLocaleString();
+            
+            document.getElementById('ui-inv-used').innerText = getInventoryVolume();
+            document.getElementById('ui-inv-max').innerText = getMaxVolumeCapacity();
+            document.getElementById('ui-geo-sector').innerText = sectors[activeSector].name;
+            document.getElementById('ui-node-xp').style.width = (player.xp / (player.level * 400) * 100) + '%';
+
+            // Maintain input states across ticking renders
+            let states = {};
+            for(let k in commodities) {
+                let input = document.getElementById(`qty-node-${k}`);
+                states[k] = input ? input.value : "1";
+            }
+
+            let tableRowsHtml = "";
+            for(let key in commodities) {
+                tableRowsHtml += `<tr><td><span onclick="launchAnalyticsModal('${key}')" style="color:var(--primary); cursor:pointer; text-decoration:underline;">${commodities[key].name}</span></td><td style="color:var(--color-clean)">$ ${currentPrices[key].toLocaleString()}</td><td>${currentTrends[key]}</td><td>${player.inventory[key]} units</td><td><div class="trade-group"><input type="number" id="qty-node-${key}" value="${states[key]}" min="1"><button class="btn-action" onclick="executePurchase('${key}')">Buy</button><button class="btn-action btn-secondary" onclick="executeLiquidation('${key}', parseInt(document.getElementById('qty-node-${key}').value), false)">Sell</button><button class="btn-action btn-sec-outline" onclick="executeLiquidation('${key}', null, true)" style="font-size:0.7rem; padding:6px 8px;">All</button></div></td></tr>`;
+            }
+            document.getElementById('market-node-table').innerHTML = tableRowsHtml;
+
+            document.getElementById('btn-expand-storage').innerText = `Upgrade safehouse storage grid ($${(player.warehouseLv * 20000).toLocaleString()})`;
+
+            let gridFleetHtml = "";
+            for(let key in vehicles) {
+                let v = vehicles[key]; let currentActive = player.currentVehicle === key;
+                gridFleetHtml += `<div class="ui-card" style="${currentActive ? 'border-color: var(--primary);' : ''}"><div><strong>${v.name}</strong><p style="font-size:0.75rem; color:var(--text-dim); margin-top:2px;">Buffer limit: +${v.capacity} slots</p></div><button class="btn-action" ${currentActive ? 'disabled' : `onclick="processVehicleAquisition('${key}')"`} style="margin-top:10px; ${currentActive ? 'background:var(--bg-sub); color:var(--text-dim);':''}"> ${currentActive ? 'Active Fleet Rig' : '$ ' + v.price.toLocaleString()} </button></div>`;
+            }
+            document.getElementById('fleet-card-grid').innerHTML = gridFleetHtml;
+
+            let jobsHtml = "";
+            operationalContracts.forEach(c => {
+                jobsHtml += `<div class="ui-card"><div><span class="stat-lbl">Contract Objective</span><div style="font-weight:600; margin-top:2px;">Deliver ${c.amt}x ${commodities[c.item].name}</div></div><div style="margin-top:8px;"><span class="stat-lbl">Clean Payout</span><strong style="color:var(--color-clean)">$ ${c.cash.toLocaleString()}</strong></div><button class="btn-action" onclick="fulfillContractJob(${c.id})" style="margin-top:10px; background:transparent; border:1px solid var(--primary); color:#fff;">Complete Delivery Drop</button></div>`;
+            });
+            document.getElementById('operations-card-grid').innerHTML = jobsHtml;
+        }
+    </script>
+</body>
+</html>
